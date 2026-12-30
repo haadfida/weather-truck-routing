@@ -2,6 +2,12 @@
 
 import os
 import secrets
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# Local keys live in backend/.env, which git ignores. Hosting sets real variables.
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 DEBUG = os.environ.get("DJANGO_DEBUG") == "1"
 # Nothing is signed (no sessions or cookies), so a random key per process is safe.
