@@ -1,6 +1,6 @@
 """Place checkpoints along a route, each with its arrival time."""
 
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -78,5 +78,7 @@ def place_checkpoints(track, spacing_miles, departure_utc):
 
 def cut_track(track, start_mile, end_mile):
     """The part of the route line between two mile marks."""
-    inside = [p for p in track if start_mile < p.mile < end_mile]
+    first = bisect_right(track, start_mile, key=lambda point: point.mile)
+    last = bisect_left(track, end_mile, key=lambda point: point.mile)
+    inside = track[first:last]
     return [point_at(track, start_mile), *inside, point_at(track, end_mile)]

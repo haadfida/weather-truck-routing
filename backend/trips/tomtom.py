@@ -158,7 +158,7 @@ def _get(path, params):
         raise RoutingUnavailable("The routing service isn't responding") from None
 
     if response.status_code == 429:
-        raise RoutingLimitReached("The routing service's limit was reached")
+        raise RoutingLimitReached("The routing service is busy. Try again in a minute.")
     try:
         data = response.json()
     except ValueError:

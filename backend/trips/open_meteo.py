@@ -1,30 +1,17 @@
-"""Fetch hourly forecasts from Open-Meteo."""
+"""Say which Open-Meteo forecasts a plan needs, and read the ones we are sent.
 
-import time
-from concurrent.futures import ThreadPoolExecutor
+The browser makes the calls. Open-Meteo counts requests by address, and hosted
+servers share theirs with strangers who can use up the day's allowance.
+"""
+
 from dataclasses import dataclass, field
 from datetime import timedelta, timezone
 
-import requests
-
 from .risk import Weather
 
-URL = "https://api.open-meteo.com/v1/forecast"
+# The browser sends each place's values in this order (see frontend/src/weather.ts).
 FIELDS = ("wind_speed_10m", "wind_gusts_10m", "rain", "showers", "snowfall")
-BATCH_SIZE = 50
-PARALLEL_REQUESTS = 6
-TIMEOUT_SECONDS = 10
-CACHE_SECONDS = 3600
-CACHE_MAX_PLACES = 5000
 HOUR = 3600
-
-
-class WeatherUnavailable(Exception):
-    """Open-Meteo couldn't be reached or gave no usable answer."""
-
-
-class WeatherLimitReached(WeatherUnavailable):
-    """Open-Meteo says we've sent too many requests."""
 
 
 @dataclass(frozen=True)
@@ -49,96 +36,43 @@ class Forecast:
         return Weather(wind, gust, total_rain, snow)
 
 
-_cache = {}  # (lat, lon) -> (time fetched, first hour, last hour, Forecast)
+def place_key(lat, lon):
+    # About half a mile, well inside one forecast square. The same route can come
+    # back a few metres different, and this lets the browser reuse its weather.
+    return round(lat, 2), round(lon, 2)
 
 
-def fetch_forecasts(places, start_utc, end_utc):
-    """Return one Forecast per (lat, lon), or None where the weather is missing."""
-    places = [_key(place) for place in places]
-    found = {place: _cached(place, start_utc, end_utc) for place in set(places)}
-    missing = [place for place in dict.fromkeys(places) if found[place] is None]
-    batches = [missing[i : i + BATCH_SIZE] for i in range(0, len(missing), BATCH_SIZE)]
-
-    if batches:
-        with ThreadPoolExecutor(PARALLEL_REQUESTS) as pool:
-            results = pool.map(lambda b: _fetch_batch(b, start_utc, end_utc), batches)
-            for batch, forecasts in zip(batches, results):
-                found.update(zip(batch, forecasts))
-        if not any(found.values()):
-            raise WeatherUnavailable("The weather service isn't responding")
-        _remember({p: found[p] for p in missing if found[p]}, start_utc, end_utc)
-    return [found[place] for place in places]
+def places_needed(points):
+    """Each place once, in a fixed order, so the forecasts can come back as a list."""
+    return list(dict.fromkeys(place_key(lat, lon) for lat, lon in points))
 
 
-def lookup_timezone(lat, lon):
-    params = {"latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 1}
-    return _get(params)["timezone"]
+def hours_needed(start_utc, end_utc):
+    """The API reads start_hour and end_hour as each place's local time.
 
-
-def _key(place):
-    return round(place[0], 4), round(place[1], 4)
-
-
-def _fetch_batch(places, start_utc, end_utc):
-    # The API reads start_hour and end_hour as each place's local time. US local
-    # time is up to 10 hours behind UTC, so start early enough to cover them all.
+    US local time is up to 10 hours behind UTC, so start early enough for them all.
+    """
     start = start_utc.astimezone(timezone.utc) - timedelta(hours=10)
-    end = end_utc.astimezone(timezone.utc) + timedelta(hours=1)
-    params = {
-        "latitude": ",".join(str(lat) for lat, _ in places),
-        "longitude": ",".join(str(lon) for _, lon in places),
-        "hourly": ",".join(FIELDS),
-        "wind_speed_unit": "mph",
-        "precipitation_unit": "inch",
-        "timeformat": "unixtime",
-        "timezone": "auto",
+    # One hour for the part-hour this drops, one because gusts and rain are read
+    # from the end of the hour.
+    end = end_utc.astimezone(timezone.utc) + timedelta(hours=2)
+    return {
         "start_hour": start.strftime("%Y-%m-%dT%H:00"),
         "end_hour": end.strftime("%Y-%m-%dT%H:00"),
     }
-    try:
-        data = _get(params)
-        answers = data if isinstance(data, list) else [data]
-        if len(answers) != len(places):
-            raise WeatherUnavailable("The weather service skipped some places")
-        return [_parse(answer) for answer in answers]
-    except WeatherLimitReached:
-        raise
-    except (WeatherUnavailable, KeyError, TypeError):
-        return [None] * len(places)
 
 
-def _parse(answer):
-    hourly = answer["hourly"]
-    rows = zip(*(hourly[name] for name in FIELDS))
-    return Forecast(answer["timezone"], dict(zip(hourly["time"], rows)))
+def read_forecast(sent):
+    """Turn {timezone, start, values} from the browser into a Forecast.
 
-
-def _get(params):
-    """Call Open-Meteo, retrying once."""
-    for attempt in range(2):
-        try:
-            response = requests.get(URL, params=params, timeout=TIMEOUT_SECONDS)
-            if response.status_code == 429:
-                raise WeatherLimitReached("The weather service's limit was reached")
-            response.raise_for_status()
-            return response.json()
-        except requests.RequestException as error:
-            if attempt == 1:
-                raise WeatherUnavailable("The weather service isn't responding") from error
-
-
-def _cached(place, start_utc, end_utc):
-    entry = _cache.get(place)
-    if entry is None:
+    None means that place's weather never arrived. Bad data raises KeyError,
+    TypeError or ValueError.
+    """
+    if sent is None:
         return None
-    fetched, first, last, forecast = entry
-    is_fresh = time.time() - fetched < CACHE_SECONDS
-    return forecast if is_fresh and first <= start_utc and end_utc <= last else None
-
-
-def _remember(forecasts, start_utc, end_utc):
-    if len(_cache) + len(forecasts) > CACHE_MAX_PLACES:
-        _cache.clear()
-    now = time.time()
-    for place, forecast in forecasts.items():
-        _cache[place] = (now, start_utc, end_utc, forecast)
+    columns = [[None if v is None else float(v) for v in column] for column in sent["values"]]
+    if len(columns) != len(FIELDS):
+        raise ValueError("Wrong number of weather fields")
+    start = int(sent["start"])
+    rows = zip(*columns)
+    return Forecast(str(sent["timezone"]), {start + i * HOUR: row for i, row in enumerate(rows)})
