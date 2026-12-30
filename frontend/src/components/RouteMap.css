@@ -1,0 +1,30 @@
+.route-label {
+  padding: 2px 8px;
+  border: 1px solid #0b3d4a;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #16272d;
+  font: 600 13px Barlow, sans-serif;
+  cursor: pointer;
+}
+
+.route-label[aria-pressed='true'] {
+  background: #0b3d4a;
+  color: #ffffff;
+}
+
+.truck {
+  width: 34px;
+  height: 34px;
+  padding: 6px;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: #0b3d4a;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 45%);
+  pointer-events: none;
+}
+
+.maplibregl-popup-content {
+  border-radius: 8px;
+  font-family: Barlow, sans-serif;
+}
