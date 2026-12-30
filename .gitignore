@@ -1,5 +1,6 @@
 brief/
 .env
+.env.local
 .venv/
 __pycache__/
 node_modules/
