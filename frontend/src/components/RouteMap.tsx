@@ -26,7 +26,10 @@ import StopDetails from './StopDetails'
 setWorkerUrl(workerUrl)
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron'
-const CREDITS = 'Routes © TomTom | Weather by <a href="https://open-meteo.com/">Open-Meteo.com</a>'
+// The TomTom wording is what their Copyright API returns.
+const CREDITS =
+  'Routes <a href="https://www.tomtom.com/en-gb/legal/product-attributions/">©TomTom</a> | ' +
+  'Weather by <a href="https://open-meteo.com/">Open-Meteo.com</a>'
 const TRUCK_ICON =
   '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M20 8h-3V4H3a2 2 0 0 0-2 2v11h2a3 3 0 0 0 6 0h6a3 3 0 0 0 6 0h2v-5zM6 18.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3m13.500-9 1.960 2.500H17V9.500zm-1.500 9a1.500 1.500 0 1 1 0-3 1.500 1.500 0 0 1 0 3"/></svg>'
 
@@ -66,6 +69,7 @@ export default function RouteMap({ plan, selectedId, hour, onSelect }: Props) {
   const popupContent = useMemo(() => document.createElement('div'), [])
   const latest = useRef({ plan, onSelect })
   latest.current = { plan, onSelect }
+  const shownLevels = useRef<number[]>([]) // each heatmap cell's colour right now
 
   // Create the map once.
   useEffect(() => {
@@ -118,9 +122,11 @@ export default function RouteMap({ plan, selectedId, hour, onSelect }: Props) {
     setData(map, 'routes', plan ? routeFeatures(plan.routes) : EMPTY)
     setData(map, 'checkpoints', plan ? checkpointFeatures(plan.routes) : EMPTY)
     map.removeFeatureState({ source: 'cells' })
+    shownLevels.current = []
     setData(map, 'cells', plan ? cellFeatures(plan.heatmap) : EMPTY)
     setStop(null)
     if (!plan) return
+    foldCredits(map)
 
     const bounds = new LngLatBounds()
     for (const route of plan.routes) {
@@ -129,10 +135,14 @@ export default function RouteMap({ plan, selectedId, hour, onSelect }: Props) {
     map.fitBounds(bounds, { padding: 48, duration: 600 })
   }, [map, plan])
 
-  // Recolour the cells for the slider's hour. The data stays put, so it's instant.
+  // Recolour the cells whose level changed at the slider's hour. The data stays put.
   useEffect(() => {
+    if (!map) return
     plan?.heatmap.cells.forEach(({ levels }, id) => {
-      map?.setFeatureState({ source: 'cells', id }, { level: cellLevel(levels, hour) })
+      const level = cellLevel(levels, hour)
+      if (level === shownLevels.current[id]) return
+      shownLevels.current[id] = level
+      map.setFeatureState({ source: 'cells', id }, { level })
     })
   }, [map, plan, hour])
 
@@ -213,6 +223,13 @@ function keepInView(map: Map, popup: Popup) {
   const x = Math.min(0, box.left - view.left - margin) || Math.max(0, box.right - view.right + margin)
   const y = Math.min(0, box.top - view.top - margin) || Math.max(0, box.bottom - view.bottom + margin)
   if (x || y) map.panBy([x, y], { duration: 250 })
+}
+
+/** On small screens the open credits would cover a route. The "i" button reopens them. */
+function foldCredits(map: Map) {
+  const credits = map.getContainer().querySelector('.maplibregl-ctrl-attrib')
+  credits?.classList.remove('maplibregl-compact-show')
+  credits?.removeAttribute('open')
 }
 
 function setData(map: Map, source: string, data: GeoJSON.FeatureCollection) {

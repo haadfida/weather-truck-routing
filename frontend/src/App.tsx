@@ -3,21 +3,17 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import LinearProgress from '@mui/material/LinearProgress'
 import Typography from '@mui/material/Typography'
-import { lazy, Suspense, useState } from 'react'
+import { useState } from 'react'
 
 import { type Plan, planTrip, type TripRequest } from './api'
+import MapPanel from './components/MapPanel'
 import Results from './components/Results'
-import TimeSlider from './components/TimeSlider'
 import TripForm from './components/TripForm'
-
-// The map library is large, so the form shows without waiting for it.
-const RouteMap = lazy(() => import('./components/RouteMap'))
 
 export default function App() {
   const [trip, setTrip] = useState<TripRequest | null>(null)
   const [plan, setPlan] = useState<Plan | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [hour, setHour] = useState(0)
   const [editing, setEditing] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -31,7 +27,6 @@ export default function App() {
       setTrip(request)
       setPlan(result)
       setSelectedId(result.recommended_route_id ?? fastest?.id ?? result.routes[0].id)
-      setHour(0)
       setEditing(false)
     } catch (problem) {
       setError((problem as Error).message)
@@ -51,6 +46,8 @@ export default function App() {
           xs: '"map" "slider" "panel"',
           md: plan ? '"panel map" "panel slider"' : '"panel map" "panel map"',
         },
+        '.map-area': { gridArea: 'map', position: 'relative', height: { xs: '46dvh', md: 'auto' } },
+        '.slider-area': { gridArea: 'slider' },
       }}
     >
       <Box
@@ -102,17 +99,7 @@ export default function App() {
         )}
       </Box>
 
-      <Box sx={{ gridArea: 'map', position: 'relative', height: { xs: '46dvh', md: 'auto' } }}>
-        <Suspense fallback={null}>
-          <RouteMap plan={plan} selectedId={selectedId} hour={hour} onSelect={setSelectedId} />
-        </Suspense>
-      </Box>
-
-      {plan && (
-        <Box sx={{ gridArea: 'slider', bgcolor: 'background.paper' }}>
-          <TimeSlider plan={plan} hour={hour} onChange={setHour} />
-        </Box>
-      )}
+      <MapPanel plan={plan} selectedId={selectedId} onSelect={setSelectedId} />
     </Box>
   )
 }

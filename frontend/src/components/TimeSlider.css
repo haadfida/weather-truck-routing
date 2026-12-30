@@ -1,0 +1,96 @@
+.time-slider {
+  padding: 10px 20px 8px;
+  background: #ffffff;
+}
+
+.time-slider p {
+  margin: 0;
+}
+
+.time-slider .muted {
+  color: #53656c;
+}
+
+.time-slider-heading,
+.time-slider-marks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.time-slider-marks {
+  margin-bottom: 6px;
+  color: #53656c;
+  font-size: 0.875rem;
+  /* Each label has the same width, so their centres line up with the slider's stops. */
+  margin-inline: -8px;
+}
+
+.time-slider-marks span {
+  width: 36px;
+  text-align: center;
+}
+
+/* A browser's own slider, because redrawing a styled component 60 times a second
+   was the slowest part of dragging. --done is how much of the track is filled. */
+.time-slider input {
+  display: block;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.time-slider input::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, #0b3d4a var(--done), #b9c7ca var(--done));
+}
+
+.time-slider input::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, #0b3d4a var(--done), #b9c7ca var(--done));
+}
+
+.time-slider input::-webkit-slider-thumb {
+  width: 20px;
+  height: 20px;
+  margin-top: -7px;
+  border-radius: 50%;
+  background: #0b3d4a;
+  appearance: none;
+}
+
+.time-slider input::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: #0b3d4a;
+}
+
+.time-slider input:focus-visible {
+  outline: 3px solid #f2b82e;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  font-size: 0.875rem;
+}
+
+.legend i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  border-radius: 3px;
+  vertical-align: -1px;
+}
